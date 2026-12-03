@@ -1,0 +1,16 @@
+[
+  {
+    "email": "contoh1@domain-aktif.com",
+    "password": "GantiPasswordIni1",
+    "batch": "Batch 1",
+    "domain": "domain-aktif.com",
+    "status": "aktif"
+  },
+  {
+    "email": "contoh2@domain-aktif.com",
+    "password": "GantiPasswordIni2",
+    "batch": "Batch 1",
+    "domain": "domain-aktif.com",
+    "status": "aktif"
+  }
+]

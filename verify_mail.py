@@ -55,11 +55,12 @@ class RateLimited(Exception):
 
 
 # ---------- mail.tm ----------
-def api(method, path, body=None, token=None, tries=3):
+def api(method, path, body=None, token=None, tries=3, base=None):
+    base = base or API
     data = json.dumps(body).encode() if body is not None else None
     last = None
     for attempt in range(tries):
-        req = urllib.request.Request(API + path, data=data, method=method)
+        req = urllib.request.Request(base + path, data=data, method=method)
         req.add_header("Content-Type", "application/json")
         req.add_header("Accept", "application/json")
         if token:
@@ -103,12 +104,12 @@ def save_tokens():
         pass
 
 
-def token_for(email, password):
+def token_for(email, password, base=None):
     with _lock:
         cached = _tokens.get(email)
     if cached:
         return cached
-    tok = api("POST", "/token", {"address": email, "password": password})["token"]
+    tok = api("POST", "/token", {"address": email, "password": password}, base=base)["token"]
     with _lock:
         _tokens[email] = tok
     save_tokens()
@@ -122,8 +123,8 @@ def find_account(email):
     return None
 
 
-def detail_links(tok, msg_id):
-    detail = api("GET", "/messages/" + msg_id, token=tok)
+def detail_links(tok, msg_id, base=None):
+    detail = api("GET", "/messages/" + msg_id, token=tok, base=base)
     text = detail.get("text") or ""
     if not text and isinstance(detail.get("html"), list):
         text = " ".join(str(x) for x in detail["html"])
@@ -132,8 +133,9 @@ def detail_links(tok, msg_id):
 
 def message_full(acc, msg_id):
     """Isi lengkap satu pesan (dipakai tombol 'Lihat selengkapnya')."""
-    tok = token_for(acc["email"], acc["password"])
-    detail = api("GET", "/messages/" + msg_id, token=tok)
+    base = acc.get("api") or API
+    tok = token_for(acc["email"], acc["password"], base=base)
+    detail = api("GET", "/messages/" + msg_id, token=tok, base=base)
     text = detail.get("text") or ""
     if not text.strip():
         body = detail.get("html")
@@ -162,17 +164,18 @@ def scan(acc):
     if cached and time.time() - cached[0] < SCAN_TTL:
         return cached[1]
 
-    tok = token_for(acc["email"], acc["password"])
+    base = acc.get("api") or API
+    tok = token_for(acc["email"], acc["password"], base=base)
     try:
-        listing = api("GET", "/messages", token=tok)
+        listing = api("GET", "/messages", token=tok, base=base)
     except ApiError as exc:
         if "kedaluwarsa" not in str(exc):
             raise
         with _lock:
             _tokens.pop(acc["email"], None)
         save_tokens()
-        tok = token_for(acc["email"], acc["password"])
-        listing = api("GET", "/messages", token=tok)
+        tok = token_for(acc["email"], acc["password"], base=base)
+        listing = api("GET", "/messages", token=tok, base=base)
 
     items = listing.get("hydra:member", []) if isinstance(listing, dict) else listing
     out = []
@@ -182,7 +185,7 @@ def scan(acc):
         links = []
         if want_detail:
             try:
-                links = detail_links(tok, item["id"])
+                links = detail_links(tok, item["id"], base=base)
             except RateLimited:
                 raise
             except Exception:
